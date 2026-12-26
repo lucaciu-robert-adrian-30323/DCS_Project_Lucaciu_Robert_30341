@@ -8,8 +8,10 @@ import java.nio.file.Files;
 //For testing the PI controller alone
 public class PIControllerInput {
 	public static void main(String[] args) throws InterruptedException, IOException {
-		File file = new File("D:\\PetriInputData\\PIController.txt");
-		Files.deleteIfExists(file.toPath());
+		//File file = new File("D:\\PetriInputData\\PIController.txt");
+		File file = DCS_FuzzyLab.Lab23.NetSupport.dataPath("PIController.txt").toFile();
+        Files.createDirectories(file.toPath().toAbsolutePath().getParent());
+        Files.deleteIfExists(file.toPath());
 		FileWriter fw = new FileWriter(file.getPath());
 		Float a, b, c, d, reference, currentStatus;
 		a = 0.5f;

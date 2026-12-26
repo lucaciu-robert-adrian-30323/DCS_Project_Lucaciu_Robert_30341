@@ -1,28 +1,20 @@
 package DCS_FuzzyLab.Comparator;
 
-import java.io.File;
-import java.io.FileWriter;
-import java.io.IOException;
-import java.nio.file.Files;
+import java.io.*;
+import java.nio.file.*;
+import java.util.Locale;
 
+/** Lab 2 ex.1: sine/cosine in the existing comparator input generator. */
 public class ComparatorInput {
-	public static void main(String[] args) throws InterruptedException, IOException {
-		
-		File file = new File("D:\\PetriInputData\\comparator.txt");
-		Files.deleteIfExists(file.toPath());
-		FileWriter fw = new FileWriter(file.getPath());
-		Float f1, f2;
-		for (float i = 0; i < 100; i++) {
-			if (i % 10 < 5) {
-				f1 = i/100;
-				f2 = i/-100;
-			} else {
-				f1 = i/-100;
-				f2 = i/100;
-			}
-			fw.write("P0:"+f1+"F"+","+"P1:"+f2+"F\n");
-		}
-		fw.close();
-		System.out.println("Done!");
-	}
+    public static void generate(Path file,int samples) throws IOException {
+        Files.createDirectories(file.toAbsolutePath().getParent());
+        try(PrintWriter w=new PrintWriter(Files.newBufferedWriter(file))) {
+            for(int k=0;k<samples;k++)w.printf(Locale.ROOT,"P0:%.6fF,P1:%.6fF%n",
+                Math.sin(2*Math.PI*k/100),Math.cos(2*Math.PI*k/100));
+        }
+    }
+    public static void main(String[] args) throws IOException {
+        Path file=args.length>0?Paths.get(args[0]):DCS_FuzzyLab.Lab23.NetSupport.dataPath("comparator.txt");
+        generate(file,200);System.out.println("Comparator sine/cosine input: "+file.toAbsolutePath());
+    }
 }

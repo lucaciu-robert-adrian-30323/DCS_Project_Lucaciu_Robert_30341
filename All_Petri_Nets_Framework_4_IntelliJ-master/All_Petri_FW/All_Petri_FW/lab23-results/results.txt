@@ -1,0 +1,7 @@
+Revised results: original component nets; timed booking scheduler; queued in-process transport for deterministic export.
+Native component main methods use PetriNetWindow, PetriNet.Start and real TCP DataTransfer ports.
+PI_original a=0.50 b=0.70: initial MAE=0.020940; best of grid wP5=0.80 wP7=-0.40 MAE=0.003817 tail=0.000000
+PI_modified a=0.75 b=0.40: initial MAE=0.040587; best of grid wP5=0.80 wP7=-0.40 MAE=0.013150 tail=0.000000
+PID_Fig4_1: MAE=0.017262; gain P8->T5=0.7
+PID_PNG: MAE=0.021669; gain P8->T5=1.2
+Fuzzy 3 reset: original RoomHeatingSystem sources restored; no heating extensions or experiments are active.

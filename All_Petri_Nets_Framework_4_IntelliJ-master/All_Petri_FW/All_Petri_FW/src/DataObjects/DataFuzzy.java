@@ -67,6 +67,22 @@ public class DataFuzzy implements Interfaces.PetriObject, Cloneable, Serializabl
 		return Printable;
 	}
 
+	@Override
+	public boolean equals(Object o) {
+		if (!(o instanceof DataFuzzy)) {
+			return false;
+		}
+		DataFuzzy Temp = ((DataFuzzy) o);
+		if (!Temp.Value.equals(this.Value))
+			return false;
+		return true;
+	}
+
+	@Override
+	public int hashCode() {
+		return java.util.Objects.hashCode(Value);
+	}
+
 	public String toString() {
 		if (Value != null) {
 			return GetName() + "|" + Value.toString() + "|";

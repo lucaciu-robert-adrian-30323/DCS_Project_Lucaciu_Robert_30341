@@ -18,104 +18,170 @@ import Enumerations.TransitionCondition;
 import Enumerations.TransitionOperation;
 
 /**
- * Lane 2 - Urban Vehicle Flow Control System using FLETPNs
- *
- * Places:
- *   - P_i2: Input flow place
- *   - P_l2: Lane flow place
- *   - P_TL2: Traffic light signal received from Controller (Red=NL, Green=ZR, Yellow=PL)
- *   - P_out2: DataTransfer sending flow to Intersection (port 1080, place P_i2)
+ * Lane 2 for Project 3. Combines feedback from Roundabout with flow from
+ * AlleyST, then sends it to Intersection on green. Exit 2 feeds Roundabout.
  */
 public class Lane2 {
 
-	public static void main(String[] args) {
+	public static PetriNet createNet() {
 		PetriNet pn = new PetriNet();
-		pn.PetriNetName = "Lane 2";
+		pn.PetriNetName = "Lane 2 - Project 3";
 		pn.NetworkPort = 1085;
 
-		// ----------------------------------------------------------------
-		// PLACES
-		// ----------------------------------------------------------------
-		DataFuzzy p_i2 = new DataFuzzy();
-		p_i2.SetName("P_i2");
-		p_i2.SetValue(new Fuzzy(0.4F)); // Sample initial incoming vehicle flow
-		pn.PlaceList.add(p_i2);
+		// Entry lane places
+		// P_R receives Roundabout feedback. Supply a zero token for the first batch.
+		DataFuzzy roundaboutInput = new DataFuzzy();
+		roundaboutInput.SetName("P_R");
+		pn.PlaceList.add(roundaboutInput);
 
-		DataFuzzy p_l2 = new DataFuzzy();
-		p_l2.SetName("P_l2");
-		pn.PlaceList.add(p_l2);
+		DataFuzzy alleyInput = new DataFuzzy();
+		alleyInput.SetName("P_st");
+		pn.PlaceList.add(alleyInput);
 
-		// P_TL2: initially Red (NL = -1.0F)
-		DataFuzzy p_tl2 = new DataFuzzy();
-		p_tl2.SetName("P_TL2");
-		p_tl2.SetValue(new Fuzzy(-1.0F)); // Red
-		pn.PlaceList.add(p_tl2);
+		DataFuzzy laneFlow = new DataFuzzy();
+		laneFlow.SetName("P_l2");
+		pn.PlaceList.add(laneFlow);
 
-		DataTransfer p_out2 = new DataTransfer();
-		p_out2.SetName("P_out2");
-		p_out2.Value = new TransferOperation("localhost", "1080", "P_i2");
-		pn.PlaceList.add(p_out2);
+		DataFuzzy ready = new DataFuzzy();
+		ready.SetName("P_ready2");
+		pn.PlaceList.add(ready);
 
-		// Constant Green: ZR <0, 0, 1, 0, 0> = 0.0F
+		// P_TL2 receives the traffic light signal from Controller.
+		DataFuzzy trafficLight = new DataFuzzy();
+		trafficLight.SetName("P_TL2");
+		//trafficLight.SetValue(new Fuzzy(0.0F));
+		pn.PlaceList.add(trafficLight);
+
+		DataTransfer intersectionOutput = new DataTransfer();
+		intersectionOutput.SetName("P_out2");
+		intersectionOutput.Value = new TransferOperation("localhost", "1080", "P_i2");
+		pn.PlaceList.add(intersectionOutput);
+
+		DataTransfer p_supervisor2 = new DataTransfer();
+		p_supervisor2.SetName("P_supervisor2");
+		p_supervisor2.Value = new TransferOperation("localhost", String.valueOf(Supervisor.PORT), "f2");
+		pn.PlaceList.add(p_supervisor2);
+
+		// Constant Green (ZR)
 		DataFuzzy green = new DataFuzzy();
 		green.SetName("Green");
 		green.SetValue(new Fuzzy(0.0F));
 		green.Printable = false;
 		pn.ConstantPlaceList.add(green);
 
-		// ----------------------------------------------------------------
-		// TRANSITIONS
-		// ----------------------------------------------------------------
+		// Entry lane transitions
+		// t_in2 combines P_R and P_st into P_l2 using FLRS+.
+		PetriTransition merge = new PetriTransition(pn);
+		merge.TransitionName = "t_in2";
+		merge.InputPlaceName.add("P_R");
+		merge.InputPlaceName.add("P_st");
 
-		// t_in2: move flow from P_i2 to P_l2 (FLRS Move)
-		PetriTransition t_in2 = new PetriTransition(pn);
-		t_in2.TransitionName = "t_in2";
-		t_in2.InputPlaceName.add("P_i2");
+		Condition fromRoundabout = new Condition(merge, "P_R", TransitionCondition.NotNull);
+		Condition fromAlley = new Condition(merge, "P_st", TransitionCondition.NotNull);
+		fromRoundabout.SetNextCondition(LogicConnector.AND, fromAlley);
 
-		Condition cin2 = new Condition(t_in2, "P_i2", TransitionCondition.NotNull);
-		GuardMapping grd_in2 = new GuardMapping();
-		grd_in2.condition = cin2;
+		ArrayList<PlaceNameWithWeight> mergeInputs = new ArrayList<>();
+		mergeInputs.add(new PlaceNameWithWeight("P_R", 1.0F));
+		mergeInputs.add(new PlaceNameWithWeight("P_st", 1.0F));
+		ArrayList<String> mergeOutputs = new ArrayList<>();
+		mergeOutputs.add("P_l2");
 
-		ArrayList<PlaceNameWithWeight> in2_inputs = new ArrayList<>();
-		in2_inputs.add(new PlaceNameWithWeight("P_i2", 1.0F));
-		ArrayList<String> in2_outputs = new ArrayList<>();
-		in2_outputs.add("P_l2");
+		GuardMapping mergeGuard = new GuardMapping();
+		mergeGuard.condition = fromRoundabout;
+		mergeGuard.Activations.add(new Activation(merge, FLRS_Library.flrsAdd, mergeInputs, TransitionOperation.FLRS, mergeOutputs));
 
-		grd_in2.Activations.add(new Activation(t_in2, FLRS_Library.flrsMove, in2_inputs, TransitionOperation.FLRS, in2_outputs));
-		t_in2.GuardMappingList.add(grd_in2);
-		t_in2.Delay = 0;
-		pn.Transitions.add(t_in2);
+		merge.GuardMappingList.add(mergeGuard);
+		merge.Delay = 0;
+		pn.Transitions.add(merge);
 
-		// t_out2: release flow from P_l2 to P_out2 ONLY if P_TL2 == Green
-		PetriTransition t_out2 = new PetriTransition(pn);
-		t_out2.TransitionName = "t_out2";
-		t_out2.InputPlaceName.add("P_l2");
-		t_out2.InputPlaceName.add("P_TL2");
+		// t_send2 moves the flow to P_ready2 and reports it to Supervisor.f2.
+		PetriTransition send = new PetriTransition(pn);
+		send.TransitionName = "t_send2";
+		send.InputPlaceName.add("P_l2");
 
-		Condition cout2_a = new Condition(t_out2, "P_l2",  TransitionCondition.NotNull);
-		Condition cout2_b = new Condition(t_out2, "P_TL2", TransitionCondition.Equal, "Green");
-		cout2_a.SetNextCondition(LogicConnector.AND, cout2_b);
+		ArrayList<PlaceNameWithWeight> sendInputs = new ArrayList<>();
+		sendInputs.add(new PlaceNameWithWeight("P_l2", 1.0F));
+		ArrayList<String> sendOutputs = new ArrayList<>();
+		sendOutputs.add("P_ready2");
 
-		GuardMapping grd_out2 = new GuardMapping();
-		grd_out2.condition = cout2_a;
+		GuardMapping sendGuard = new GuardMapping();
+		sendGuard.condition = new Condition(send, "P_l2", TransitionCondition.NotNull);
+		sendGuard.Activations.add(new Activation(send, FLRS_Library.flrsMove, sendInputs, TransitionOperation.FLRS, sendOutputs));
+		sendGuard.Activations.add(new Activation(send, "P_l2", TransitionOperation.SendOverNetwork, "P_supervisor2"));
 
-		ArrayList<PlaceNameWithWeight> out2_inputs = new ArrayList<>();
-		out2_inputs.add(new PlaceNameWithWeight("P_l2", 1.0F));
-		ArrayList<String> out2_outputs = new ArrayList<>();
-		out2_outputs.add("P_out2");
+		send.GuardMappingList.add(sendGuard);
+		send.Delay = 0;
+		pn.Transitions.add(send);
 
-		grd_out2.Activations.add(new Activation(t_out2, FLRS_Library.flrsMove, out2_inputs, TransitionOperation.FLRS, out2_outputs));
-		grd_out2.Activations.add(new Activation(t_out2, "P_TL2", TransitionOperation.Copy, "P_TL2"));
+		// t_out2 reads P_TL2 without consuming it and sends flow on green.
+		PetriTransition release = new PetriTransition(pn);
+		release.TransitionName = "t_out2";
+		release.InputPlaceName.add("P_ready2");
 
-		t_out2.GuardMappingList.add(grd_out2);
-		t_out2.Delay = 1;
-		pn.Transitions.add(t_out2);
+		Condition readyFlow = new Condition(release, "P_ready2", TransitionCondition.NotNull);
+		Condition greenLight = new Condition(release, "P_TL2", TransitionCondition.Equal, "Green");
+		readyFlow.SetNextCondition(LogicConnector.AND, greenLight);
 
-		// ----------------------------------------------------------------
-		// START
-		// ----------------------------------------------------------------
-		System.out.println("Lane 2 started");
-		pn.Delay = 2000;
+		GuardMapping releaseGuard = new GuardMapping();
+		releaseGuard.condition = readyFlow;
+		releaseGuard.Activations.add(new Activation(release, "P_ready2", TransitionOperation.SendOverNetwork, "P_out2"));
+
+		release.GuardMappingList.add(releaseGuard);
+		release.Delay = 0;
+		pn.Transitions.add(release);
+
+		// Exit lane places for the flow received from Intersection
+		DataFuzzy exitInput = new DataFuzzy();
+		exitInput.SetName("P_o2");
+		pn.PlaceList.add(exitInput);
+
+		DataFuzzy exitReady = new DataFuzzy();
+		exitReady.SetName("P_exit2_ready");
+		pn.PlaceList.add(exitReady);
+
+		DataTransfer roundaboutOutput = new DataTransfer();
+		roundaboutOutput.SetName("P_Ext2");
+		roundaboutOutput.Value = new TransferOperation("localhost", "1088", "P_i1");
+		pn.PlaceList.add(roundaboutOutput);
+
+		// Exit lane transitions
+		// t_exit2 moves the intersection flow into P_exit2_ready using FLRS Move.
+		PetriTransition exit = new PetriTransition(pn);
+		exit.TransitionName = "t_exit2";
+		exit.InputPlaceName.add("P_o2");
+
+		ArrayList<PlaceNameWithWeight> exitInputs = new ArrayList<>();
+		exitInputs.add(new PlaceNameWithWeight("P_o2", 1.0F));
+		ArrayList<String> exitOutputs = new ArrayList<>();
+		exitOutputs.add("P_exit2_ready");
+
+		GuardMapping exitGuard = new GuardMapping();
+		exitGuard.condition = new Condition(exit, "P_o2", TransitionCondition.NotNull);
+		exitGuard.Activations.add(new Activation(exit, FLRS_Library.flrsMove, exitInputs, TransitionOperation.FLRS, exitOutputs));
+
+		exit.GuardMappingList.add(exitGuard);
+		exit.Delay = 0;
+		pn.Transitions.add(exit);
+
+		// t_send_exit2 sends P_exit2_ready to Roundabout.P_i1.
+		PetriTransition sendExit = new PetriTransition(pn);
+		sendExit.TransitionName = "t_send_exit2";
+		sendExit.InputPlaceName.add("P_exit2_ready");
+
+		GuardMapping sendExitGuard = new GuardMapping();
+		sendExitGuard.condition = new Condition(sendExit, "P_exit2_ready", TransitionCondition.NotNull);
+		sendExitGuard.Activations.add(new Activation(sendExit, "P_exit2_ready", TransitionOperation.SendOverNetwork, "P_Ext2"));
+
+		sendExit.GuardMappingList.add(sendExitGuard);
+		sendExit.Delay = 0;
+		pn.Transitions.add(sendExit);
+
+		pn.Delay = 1000;
+		return pn;
+	}
+
+	public static void main(String[] args) {
+		PetriNet pn = createNet();
 		PetriNetWindow frame = new PetriNetWindow(false);
 		frame.petriNet = pn;
 		frame.setVisible(true);

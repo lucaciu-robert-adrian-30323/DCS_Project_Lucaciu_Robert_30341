@@ -21,12 +21,20 @@ import Enumerations.TransitionCondition;
 import Enumerations.TransitionOperation;
  
 public class HTC {
-	public static void main (String[]args) throws FileNotFoundException {
+	// PURPLE PI BRANCH: the PNG leaves w1 and w2 as tuning parameters.
+    public static final float CURRENT_ERROR_WEIGHT = 0.3F;
+    public static final float PREVIOUS_ERROR_WEIGHT = -0.2F;
+
+    public static PetriNet createNet() {
+        return createNet(CURRENT_ERROR_WEIGHT, PREVIOUS_ERROR_WEIGHT);
+    }
+
+    public static PetriNet createNet(float currentWeight, float previousWeight) {
 	PetriNet pn = new PetriNet();
 	pn.PetriNetName = "HTC";
 	pn.NetworkPort = 1083;
 	
-	pn.SetInputFile("D:\\PetriInputData\\HTC.txt"); 
+
 	
 	FLRS reader = new FLRS(new FV(FZ.NL), new FV(FZ.NM), new FV(FZ.ZR), new FV(FZ.PM), new FV(FZ.PL), 
 						   new FV(FZ.NL), new FV(FZ.NM), new FV(FZ.ZR), new FV(FZ.PM), new FV(FZ.PL), 
@@ -47,6 +55,13 @@ public class HTC {
 									   new FV(FZ.NL, FZ.NL), new FV(FZ.NM, FZ.NM), new FV(FZ.ZR, FZ.ZR), new FV(FZ.PM, FZ.PM),new FV(FZ.PL, FZ.PL), 
 									   new FV(FZ.NM, FZ.NM), new FV(FZ.ZR, FZ.ZR), new FV(FZ.PM, FZ.PM), new FV(FZ.PL, FZ.PL),new FV(FZ.PL, FZ.PL),
 									   new FV(FZ.ZR, FZ.ZR), new FV(FZ.PM, FZ.PM), new FV(FZ.PL, FZ.PL), new FV(FZ.PL, FZ.PL),new FV(FZ.PL, FZ.PL));
+
+	FLRS adder = new FLRS(new FV(FZ.NL), new FV(FZ.NL), new FV(FZ.NL), new FV(FZ.NM),new FV(FZ.ZR), 
+									   new FV(FZ.NL), new FV(FZ.NL), new FV(FZ.NM), new FV(FZ.ZR),new FV(FZ.PM), 
+									   new FV(FZ.NL), new FV(FZ.NM), new FV(FZ.ZR), new FV(FZ.PM),new FV(FZ.PL), 
+									   new FV(FZ.NM), new FV(FZ.ZR), new FV(FZ.PM), new FV(FZ.PL),new FV(FZ.PL),
+									   new FV(FZ.ZR), new FV(FZ.PM), new FV(FZ.PL), new FV(FZ.PL),new FV(FZ.PL));
+	FLRS OneXTwoDefaultTable = new FLRS(new FV(FZ.NL,FZ.NL), new FV(FZ.NM,FZ.NM), new FV(FZ.ZR,FZ.ZR), new FV(FZ.PM,FZ.PM), new FV(FZ.PL,FZ.PL));
 	
 	FLRS OneXOneDefaultTable = new FLRS(new FV(FZ.NL), new FV(FZ.NM), new FV(FZ.ZR), new FV(FZ.PM),new FV(FZ.PL));
 	
@@ -96,6 +111,24 @@ public class HTC {
 	p8.SetName("P8");
 	pn.PlaceList.add(p8);
 	
+    // PURPLE PI BRANCH: P9 holds e(k-1); start with zero previous error.
+    DataFuzzy p9 = new DataFuzzy();
+    p9.SetName("P9");
+    p9.SetValue(new Fuzzy(0.0F));
+    pn.PlaceList.add(p9);
+
+    DataFuzzy p10 = new DataFuzzy(); // e(k), current-error branch
+    p10.SetName("P10");
+    pn.PlaceList.add(p10);
+
+    DataFuzzy p11 = new DataFuzzy(); // w1*e(k) + w2*e(k-1)
+    p11.SetName("P11");
+    pn.PlaceList.add(p11);
+
+    DataFuzzy p12 = new DataFuzzy(); // copy to be delayed by T6
+    p12.SetName("P12");
+    pn.PlaceList.add(p12);
+
 	DataTransfer gascmd = new DataTransfer();
 	gascmd.SetName("gascmd");
 	gascmd.Value = new TransferOperation("localhost", "1081", "u"); //to HeaterTank Plant
@@ -211,10 +244,10 @@ public class HTC {
 			// T4 ------------------------------------------------
 			PetriTransition t4 = new PetriTransition(pn);
 			t4.TransitionName = "T4";
-			t4.InputPlaceName.add("P4");
+			t4.InputPlaceName.add("P11");
 			t4.InputPlaceName.add("P6");
 
-			Condition T4Ct1 = new Condition(t4, "P4", TransitionCondition.NotNull);
+			Condition T4Ct1 = new Condition(t4, "P11", TransitionCondition.NotNull);
 			Condition T4Ct2 = new Condition(t4, "P6", TransitionCondition.NotNull);
 			T4Ct1.SetNextCondition(LogicConnector.AND, T4Ct2);
 
@@ -222,7 +255,7 @@ public class HTC {
 			grdT4.condition = T4Ct1;
 
 			ArrayList<PlaceNameWithWeight> input4 = new ArrayList<>();
-			input4.add(new PlaceNameWithWeight("P4", 1.2F));
+			input4.add(new PlaceNameWithWeight("P11", 1.2F));
 			input4.add(new PlaceNameWithWeight("P6", 1F));
 
 			ArrayList<String> Output4 = new ArrayList<>();
@@ -234,7 +267,7 @@ public class HTC {
 			
 			t4.GuardMappingList.add(grdT4);
 
-			t4.Delay = 1;
+			t4.Delay = 0;
 			pn.Transitions.add(t4);
 			
 			
@@ -243,7 +276,7 @@ public class HTC {
 			PetriTransition t5 = new PetriTransition(pn);
 			t5.TransitionName = "T5";
 			t5.InputPlaceName.add("P8");
-			t5.InputPlaceName.add("P6");
+			// PNG: T5 receives only P8; P6 feeds back into T4.
 
 			Condition T5Ct1 = new Condition(t5, "P8", TransitionCondition.NotNull);
 			
@@ -262,11 +295,67 @@ public class HTC {
 			
 			t5.GuardMappingList.add(grdT5);
 
-			t5.Delay = 0;
+			t5.Delay = 1;
 			pn.Transitions.add(t5);
 			
 			
 			// -------------------------------------------
+
+        // PURPLE PI BRANCH - T6[1]: delay the copied error by one tick.
+		// T6 ------------------------------------------------
+        PetriTransition t6 = new PetriTransition(pn);
+        t6.TransitionName = "T6";
+        t6.InputPlaceName.add("P12");
+        GuardMapping grdT6 = new GuardMapping();
+        grdT6.condition = new Condition(t6, "P12", TransitionCondition.NotNull);
+        ArrayList<PlaceNameWithWeight> input6 = new ArrayList<>();
+        input6.add(new PlaceNameWithWeight("P12", 1F));
+        ArrayList<String> output6 = new ArrayList<>();
+        output6.add("P9");
+        grdT6.Activations.add(new Activation(t6, OneXOneDefaultTable, input6, TransitionOperation.FLRS, output6));
+        t6.GuardMappingList.add(grdT6);
+        t6.Delay = 1;
+        pn.Transitions.add(t6);
+
+
+		// T7 ------------------------------------------------
+        // PURPLE PI BRANCH - T7: duplicate e(k) from P4 into P10 and P12.
+        PetriTransition t7 = new PetriTransition(pn);
+        t7.TransitionName = "T7";
+        t7.InputPlaceName.add("P4");
+        GuardMapping grdT7 = new GuardMapping();
+        grdT7.condition = new Condition(t7, "P4", TransitionCondition.NotNull);
+        ArrayList<PlaceNameWithWeight> input7 = new ArrayList<>();
+        input7.add(new PlaceNameWithWeight("P4", 1F));
+        ArrayList<String> output7 = new ArrayList<>();
+        output7.add("P10");
+        output7.add("P12");
+        grdT7.Activations.add(new Activation(t7, OneXTwoDefaultTable, input7, TransitionOperation.FLRS, output7));
+        t7.GuardMappingList.add(grdT7);
+        t7.Delay = 0;
+        pn.Transitions.add(t7);
+
+		// T8 ------------------------------------------------
+        // PURPLE PI BRANCH - T8(+): combine CURRENT and PREVIOUS errors.
+        // T4 then accumulates u(k) = u(k-1) + 1.2 * P11, as drawn in the PNG.
+        PetriTransition t8 = new PetriTransition(pn);
+        t8.TransitionName = "T8";
+        t8.InputPlaceName.add("P10");
+        t8.InputPlaceName.add("P9");
+        Condition T8Ct1 = new Condition(t8, "P10", TransitionCondition.NotNull);
+        Condition T8Ct2 = new Condition(t8, "P9", TransitionCondition.NotNull);
+        T8Ct1.SetNextCondition(LogicConnector.AND, T8Ct2);
+        GuardMapping grdT8 = new GuardMapping();
+        grdT8.condition = T8Ct1;
+        ArrayList<PlaceNameWithWeight> input8 = new ArrayList<>();
+        input8.add(new PlaceNameWithWeight("P10", currentWeight));
+        input8.add(new PlaceNameWithWeight("P9", previousWeight));
+        ArrayList<String> output8 = new ArrayList<>();
+        output8.add("P11");
+        grdT8.Activations.add(new Activation(t8, adder, input8, TransitionOperation.FLRS, output8));
+        t8.GuardMappingList.add(grdT8);
+        t8.Delay = 0;
+        pn.Transitions.add(t8);
 
 			System.out.println("HTC started \n ------------------------------");
 			pn.Delay = 500;
@@ -274,7 +363,13 @@ public class HTC {
 			pn.ShowLogInWindow=true;
 			// pn.Start();
 
-			PetriNetWindow frame = new PetriNetWindow(false);
+        return pn;
+    }
+
+    public static void main(String[] args) throws FileNotFoundException {
+        PetriNet pn = createNet();
+        if (args.length > 0) pn.SetInputFile(args[0]);
+        PetriNetWindow frame = new PetriNetWindow(false);
 			frame.petriNet = pn;
 			frame.setVisible(true);
 	}

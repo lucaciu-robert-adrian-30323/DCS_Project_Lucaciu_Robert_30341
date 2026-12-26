@@ -29,13 +29,13 @@ import Enumerations.TransitionOperation;
  *   - Flow splitting transition t_s (using Prod_Fuzzy mathematical operations):
  *       P_i_out1 = P_i * 0.25 (to Exit Lane 1)
  *       P_i_out2 = P_i * 0.50 (to Exit Lane 2)
- *       P_i_out3 = P_i * 0.13 (to Exit Lane 3)
+ *       P_i_out3 = P_i * 0.12 (to Exit Lane 3)
  *       P_i_out4 = P_i * 0.12 (to Exit Lane 4)
- *   - Transitions t_out1..4: send divided flows over network to Exit Lanes (port 1082)
+ *   - Transitions t_out1..4: send divided flows over network to the corresponding Lane exit (ports 1084..1087)
  */
 public class Intersection {
 
-	public static void main(String[] args) {
+	public static PetriNet createNet() {
 		PetriNet pn = new PetriNet();
 		pn.PetriNetName = "Intersection";
 		pn.NetworkPort = 1080;
@@ -45,22 +45,18 @@ public class Intersection {
 		// ----------------------------------------------------------------
 		DataFuzzy p_i1 = new DataFuzzy();
 		p_i1.SetName("P_i1");
-		p_i1.SetValue(new Fuzzy(0.3F)); // initial sample flow
 		pn.PlaceList.add(p_i1);
 
 		DataFuzzy p_i2 = new DataFuzzy();
 		p_i2.SetName("P_i2");
-		p_i2.SetValue(new Fuzzy(0.2F)); // initial sample flow
 		pn.PlaceList.add(p_i2);
 
 		DataFuzzy p_i3 = new DataFuzzy();
 		p_i3.SetName("P_i3");
-		p_i3.SetValue(new Fuzzy(0.1F)); // initial sample flow
 		pn.PlaceList.add(p_i3);
 
 		DataFuzzy p_i4 = new DataFuzzy();
 		p_i4.SetName("P_i4");
-		p_i4.SetValue(new Fuzzy(0.2F)); // initial sample flow
 		pn.PlaceList.add(p_i4);
 
 		// ----------------------------------------------------------------
@@ -98,26 +94,26 @@ public class Intersection {
 		pn.PlaceList.add(p_i_out4);
 
 		// ----------------------------------------------------------------
-		// NETWORK TRANSFER PLACES (to Exit Lanes on port 1082)
+		// NETWORK TRANSFER PLACES (to the corresponding exits inside Lane1..4)
 		// ----------------------------------------------------------------
 		DataTransfer p_exit1 = new DataTransfer();
 		p_exit1.SetName("P_exit1");
-		p_exit1.Value = new TransferOperation("localhost", "1082", "P_o1");
+		p_exit1.Value = new TransferOperation("localhost", "1084", "P_o1");
 		pn.PlaceList.add(p_exit1);
 
 		DataTransfer p_exit2 = new DataTransfer();
 		p_exit2.SetName("P_exit2");
-		p_exit2.Value = new TransferOperation("localhost", "1082", "P_o2");
+		p_exit2.Value = new TransferOperation("localhost", "1085", "P_o2");
 		pn.PlaceList.add(p_exit2);
 
 		DataTransfer p_exit3 = new DataTransfer();
 		p_exit3.SetName("P_exit3");
-		p_exit3.Value = new TransferOperation("localhost", "1082", "P_o3");
+		p_exit3.Value = new TransferOperation("localhost", "1086", "P_o3");
 		pn.PlaceList.add(p_exit3);
 
 		DataTransfer p_exit4 = new DataTransfer();
 		p_exit4.SetName("P_exit4");
-		p_exit4.Value = new TransferOperation("localhost", "1082", "P_o4");
+		p_exit4.Value = new TransferOperation("localhost", "1087", "P_o4");
 		pn.PlaceList.add(p_exit4);
 
 		// ----------------------------------------------------------------
@@ -134,12 +130,6 @@ public class Intersection {
 		c050.SetValue(new Fuzzy(0.50F));
 		c050.Printable = false;
 		pn.ConstantPlaceList.add(c050);
-
-		DataFuzzy c013 = new DataFuzzy();
-		c013.SetName("c013");
-		c013.SetValue(new Fuzzy(0.13F));
-		c013.Printable = false;
-		pn.ConstantPlaceList.add(c013);
 
 		DataFuzzy c012 = new DataFuzzy();
 		c012.SetName("c012");
@@ -248,10 +238,11 @@ public class Intersection {
 		in_s2.add(new PlaceNameWithWeight("c050", 1.0F));
 		grd_ts.Activations.add(new Activation(in_s2, TransitionOperation.Prod_Fuzzy, "P_i_out2", t_s));
 
-		// P_i_out3 = P_i * 0.13
+		// Sheet 2 specifies 0.12 for both exits 3 and 4 (total shares = 0.99).
+		// P_i_out3 = P_i * 0.12
 		ArrayList<PlaceNameWithWeight> in_s3 = new ArrayList<>();
 		in_s3.add(new PlaceNameWithWeight("P_i", 1.0F));
-		in_s3.add(new PlaceNameWithWeight("c013", 1.0F));
+		in_s3.add(new PlaceNameWithWeight("c012", 1.0F));
 		grd_ts.Activations.add(new Activation(in_s3, TransitionOperation.Prod_Fuzzy, "P_i_out3", t_s));
 
 		// P_i_out4 = P_i * 0.12
@@ -275,8 +266,12 @@ public class Intersection {
 		// ----------------------------------------------------------------
 		// START
 		// ----------------------------------------------------------------
-		System.out.println("Intersection started");
 		pn.Delay = 2000;
+		return pn;
+	}
+
+	public static void main(String[] args) {
+		PetriNet pn = createNet();
 		PetriNetWindow frame = new PetriNetWindow(false);
 		frame.petriNet = pn;
 		frame.setVisible(true);

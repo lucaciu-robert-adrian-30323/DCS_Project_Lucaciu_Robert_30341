@@ -22,12 +22,21 @@ import Enumerations.TransitionCondition;
 import Enumerations.TransitionOperation;
 // Cc1 The controller:
 public class PIController {
-	public static void main (String[]args) throws FileNotFoundException {
+	/** Default for the lab presentation: PI + the green D branch from the PNG. */
+    public static PetriNet createNet() { return createNet(.8f,.2f,1.2f,true); }
+    /** Explicit PID variant for the two different P8->T5 gains in the handouts. */
+    public static PetriNet createPIDNet() { return createPIDNet(false); }
+    public static PetriNet createPIDNet(boolean handwrittenGain) {
+        return createNet(.8f,.2f,handwrittenGain?1.2f:.7f,true);
+    }
+    public static PetriNet createNet(float currentWeight, float previousWeight, float commandWeight) {
+        return createNet(currentWeight,previousWeight,commandWeight,false);
+    }
+    public static PetriNet createNet(float currentWeight, float previousWeight, float commandWeight, boolean derivative) {
 	PetriNet pn = new PetriNet();
-	pn.PetriNetName = "PI Controller";
+	pn.PetriNetName = derivative ? "PID in PIController - gain " + commandWeight : "PI Controller";
 	pn.NetworkPort = 1081;
 	
-//	pn.SetInputFile("D:\\PetriInputData\\PIController.txt"); //for testing PI controller alone, put initial marking in p2 and p4, T7 must all be commented
 	
 	FLRS reader = new FLRS(new FV(FZ.NL), new FV(FZ.NM), new FV(FZ.ZR), new FV(FZ.PM), new FV(FZ.PL), 
 						   new FV(FZ.NL), new FV(FZ.NM), new FV(FZ.ZR), new FV(FZ.PM), new FV(FZ.PL), 
@@ -65,15 +74,12 @@ public class PIController {
 	
 	FLRS OneXTwoDefaultTable = new FLRS(new FV(FZ.NL,FZ.NL), new FV(FZ.NM,FZ.NM), new FV(FZ.ZR,FZ.ZR), new FV(FZ.PM,FZ.PM),new FV(FZ.PL,FZ.PL));
 
-	reader.Print();
-	doubleChannelAdder.Print();
-	doubleChannelDifferentiator.Print();
-	doubleChannelDifferentiator2.Print();
-	adder.Print();
-	OneXOneDefaultTable.Print();
-	OneXTwoDefaultTable.Print();
-	
-	
+
+
+
+
+
+
 	DataFuzzy p0 = new DataFuzzy();
 	p0.SetName("P0");
 	p0.SetValue(new Fuzzy(0.0F));
@@ -125,6 +131,14 @@ public class PIController {
 	p11.SetValue(new Fuzzy(0.0F));
 	pn.PlaceList.add(p11);
 	
+    // GREEN D BRANCH: additional error memories, as in Fig.4.1 / the PNG.
+    // These places supplement P0..P11; the PI model remains available with derivative=false.
+    if (derivative) {
+        DataFuzzy p12 = new DataFuzzy(); p12.SetName("P12"); p12.SetValue(new Fuzzy(0f)); pn.PlaceList.add(p12);
+        DataFuzzy p13 = new DataFuzzy(); p13.SetName("P13"); p13.SetValue(new Fuzzy(0f)); pn.PlaceList.add(p13);
+        DataFuzzy p14 = new DataFuzzy(); p14.SetName("P14"); pn.PlaceList.add(p14);
+    }
+
 	DataTransfer p_o_1 = new DataTransfer();
 	p_o_1.SetName("c");
 	p_o_1.Value = new TransferOperation("localhost", "1080", "Cc_1_c"); //to OETPN
@@ -223,18 +237,18 @@ public class PIController {
 			PetriTransition t3 = new PetriTransition(pn);
 			t3.TransitionName = "T3";
 			t3.InputPlaceName.add("P5");
-			t3.InputPlaceName.add("P7");
+			t3.InputPlaceName.add(derivative ? "P14" : "P7");
 
 			Condition T3Ct1 = new Condition(t3, "P5", TransitionCondition.NotNull);
-			Condition T3Ct2 = new Condition(t3, "P7", TransitionCondition.NotNull);
+			Condition T3Ct2 = new Condition(t3, derivative ? "P14" : "P7", TransitionCondition.NotNull);
 			T3Ct1.SetNextCondition(LogicConnector.AND, T3Ct2);
 
 			GuardMapping grdT3 = new GuardMapping();
 			grdT3.condition = T3Ct1;
 
 			ArrayList<PlaceNameWithWeight> input3 = new ArrayList<>();
-			input3.add(new PlaceNameWithWeight("P5", 0.8F));
-			input3.add(new PlaceNameWithWeight("P7", 0.2F));
+			input3.add(new PlaceNameWithWeight("P5", currentWeight));
+			input3.add(new PlaceNameWithWeight(derivative ? "P14" : "P7", previousWeight));
 
 			
 			ArrayList<String> Output3 = new ArrayList<>();
@@ -264,9 +278,10 @@ public class PIController {
 
 			ArrayList<String> Output4 = new ArrayList<>();
 			Output4.add("P7");
+            if (derivative) Output4.add("P12"); // green branch: copy e(k) into its extra memory
 
 
-			grdT4.Activations.add(new Activation(t4, OneXOneDefaultTable, input4, TransitionOperation.FLRS, Output4));
+			grdT4.Activations.add(new Activation(t4, derivative ? OneXTwoDefaultTable : OneXOneDefaultTable, input4, TransitionOperation.FLRS, Output4));
 			
 			t4.GuardMappingList.add(grdT4);
 
@@ -289,7 +304,7 @@ public class PIController {
 			grdT5.condition = T5Ct1;
 
 			ArrayList<PlaceNameWithWeight> input5 = new ArrayList<>();
-			input5.add(new PlaceNameWithWeight("P8", 1.2F));
+			input5.add(new PlaceNameWithWeight("P8", commandWeight));
 			input5.add(new PlaceNameWithWeight("P11", 1F));
 
 			
@@ -350,14 +365,44 @@ public class PIController {
 
 			// -------------------------------------------
 
-			System.out.println("PIController started \n ------------------------------");
-			pn.Delay = 10;
-			pn.PrintingSpeed=50;
-			pn.ShowLogInWindow=false;
-			// pn.Start();
+			
+        // GREEN D BRANCH - T8[1]: P12 -> P13 (second delayed error).
+        if (derivative) {
+            PetriTransition t8 = new PetriTransition(pn);
+            t8.TransitionName = "T8"; t8.InputPlaceName.add("P12");
+            GuardMapping grdT8 = new GuardMapping();
+            grdT8.condition = new Condition(t8, "P12", TransitionCondition.NotNull);
+            ArrayList<PlaceNameWithWeight> input8 = new ArrayList<>();
+            input8.add(new PlaceNameWithWeight("P12", 1f));
+            ArrayList<String> output8 = new ArrayList<>(); output8.add("P13");
+            grdT8.Activations.add(new Activation(t8, OneXOneDefaultTable, input8, TransitionOperation.FLRS, output8));
+            t8.GuardMappingList.add(grdT8); t8.Delay = 1; pn.Transitions.add(t8);
 
-			PetriNetWindow frame = new PetriNetWindow(false);
-			frame.petriNet = pn;
-			frame.setVisible(true);
-	}
+            // GREEN D BRANCH - T9(+): .8*P7 + .2*P13 -> P14.
+            // T3 above now combines P5 with P14; its arc weight remains .2 in the default PID.
+            PetriTransition t9 = new PetriTransition(pn);
+            t9.TransitionName = "T9"; t9.InputPlaceName.add("P7"); t9.InputPlaceName.add("P13");
+            Condition c9 = new Condition(t9, "P7", TransitionCondition.NotNull);
+            c9.SetNextCondition(LogicConnector.AND, new Condition(t9, "P13", TransitionCondition.NotNull));
+            GuardMapping grdT9 = new GuardMapping(); grdT9.condition = c9;
+            ArrayList<PlaceNameWithWeight> input9 = new ArrayList<>();
+            input9.add(new PlaceNameWithWeight("P7", .8f)); input9.add(new PlaceNameWithWeight("P13", .2f));
+            ArrayList<String> output9 = new ArrayList<>(); output9.add("P14");
+            grdT9.Activations.add(new Activation(t9, adder, input9, TransitionOperation.FLRS, output9));
+            t9.GuardMappingList.add(grdT9); t9.Delay = 0; pn.Transitions.add(t9);
+        }
+
+        pn.Delay = 10;
+        pn.ShowLog = false; pn.ShowLogInWindow = false;
+        return pn;
+    }
+
+    public static void main(String[] args) throws FileNotFoundException {
+        java.util.List<String> options = java.util.Arrays.asList(args);
+        // Run PIController directly for PID (green branch). --pi keeps the original PI.
+        // --pdf selects the .7 command gain; the default follows the PNG gain 1.2.
+        PetriNet pn = options.contains("--pi") ? createNet(.8f,.2f,1.2f)
+            : createNet(.8f,.2f,options.contains("--pdf")?.7f:1.2f,true);
+        DCS_FuzzyLab.Lab23.NetSupport.show(pn);
+    }
 }

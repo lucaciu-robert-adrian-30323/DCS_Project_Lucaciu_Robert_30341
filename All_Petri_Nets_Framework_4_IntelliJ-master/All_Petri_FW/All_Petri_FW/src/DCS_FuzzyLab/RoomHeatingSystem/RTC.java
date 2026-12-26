@@ -46,7 +46,7 @@ public class RTC {
 	
 	FLRS OneXOneDefaultTable = new FLRS(new FV(FZ.NL), new FV(FZ.NM), new FV(FZ.ZR), new FV(FZ.PM),new FV(FZ.PL));
 	
-	FLRS t3Table = new FLRS(new FV(FZ.FF,FZ.ZR), new FV(FZ.FF,FZ.FF), new FV(FZ.FF,FZ.FF), new FV(FZ.FF,FZ.FF),new FV(FZ.ZR,FZ.FF));
+	FLRS t3Table = new FLRS(new FV(FZ.NL,FZ.FF), new FV(FZ.FF,FZ.FF), new FV(FZ.FF,FZ.FF), new FV(FZ.FF,FZ.FF),new FV(FZ.FF,FZ.PL));
 
 	reader.Print();
 	doubleChannelDifferentiator.Print();

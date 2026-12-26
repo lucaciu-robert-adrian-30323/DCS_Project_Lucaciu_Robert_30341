@@ -4,9 +4,20 @@ import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.Path;
 
 //For testing the PI controller alone
 public class WheatherInput {
+    public static void writeORC(Path file, float[] outsideTemperatures) throws IOException {
+        Files.createDirectories(file.toAbsolutePath().getParent());
+        try (java.io.BufferedWriter out = Files.newBufferedWriter(file)) {
+            for (float temperature : outsideTemperatures) {
+                out.write("P1:" + temperature + "F");
+                out.newLine();
+            }
+        }
+    }
+
 	public static void main(String[] args) throws InterruptedException, IOException {
 		File plant = new File("D:\\PetriInputData\\OutsideTemp.txt");
 		Files.deleteIfExists(plant.toPath());
@@ -47,6 +58,7 @@ public class WheatherInput {
 		fwPlant.close();
 		fwRTC.close();
 		fwHTC.close();
+		writeORC(plant.toPath().resolveSibling("ORC.txt"), winterDay);
 		System.out.println("Done!");
 	}
 }

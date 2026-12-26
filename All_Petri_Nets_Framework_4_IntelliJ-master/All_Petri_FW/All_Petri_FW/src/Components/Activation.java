@@ -943,36 +943,21 @@ public class Activation implements Serializable {
 
 	private void Prod_Fuzzy() throws CloneNotSupportedException {
 		Integer outputIndex = util.GetIndexByName(OutputPlaceName, Parent.Parent.PlaceList);
-		DataFuzzy result = null;
-
+		float product = 1.0F;
 		for (PlaceNameWithWeight placeName : InputPlaceNamesWithWeight) {
-			PetriObject temp;
-			Integer inputIndex = util.GetIndexByName(placeName.PlaceName, Parent.TempMarking);
-			if (inputIndex == -1) {
-				temp = util.GetFromListByName(placeName.PlaceName, Parent.Parent.ConstantPlaceList);
-			} else {
-				temp = Parent.TempMarking.get(inputIndex);
+			PetriObject input = util.GetFromListByName(placeName.PlaceName, Parent.TempMarking);
+			if (input == null) {
+				input = util.GetFromListByName(placeName.PlaceName, Parent.Parent.ConstantPlaceList);
 			}
-
-			if (temp == null) {
-				continue;
+			if (!(input instanceof DataFuzzy) || input.GetValue() == null) {
+				throw new IllegalStateException("Missing fuzzy product input: " + placeName.PlaceName);
 			}
-
-			if (temp instanceof DataFuzzy) {
-				DataFuzzy cuurentObj = (DataFuzzy) temp;
-				cuurentObj.Value.GenerateFuzzyToken(placeName.Weight * cuurentObj.Value.Value);
-
-				if (result == null) {
-					result = new DataFuzzy();
-					result.SetValue(new Fuzzy(placeName.Weight * cuurentObj.Value.Value));
-				} else {
-					result.Value.Value *= placeName.Weight * cuurentObj.Value.Value;
-				}
-				this.Parent.Parent.LogThis(cuurentObj.toString());
-			}
-
+			product *= placeName.Weight * ((DataFuzzy) input).Value.Value;
 		}
+		DataFuzzy result = new DataFuzzy();
 		result.SetName(OutputPlaceName);
+		// Generate memberships after multiplication without mutating the inputs.
+		result.SetValue(new Fuzzy(product));
 		Parent.Parent.PlaceList.set(outputIndex, result);
 	}
 

@@ -29,23 +29,22 @@ public class LineChart extends ApplicationFrame {
 	public static DefaultCategoryDataset dataset = new DefaultCategoryDataset();
 	static String title = "";
 
-	public LineChart(String title) {
-		super(title);
-		this.title = title;
-		JPanel chartPanel = createDemoPanel();
-		chartPanel.setPreferredSize(new Dimension(500, 270));
-		setContentPane(chartPanel);
-	}
+    public LineChart(String title) { this(title,dataset,"Ticks"); }
+    public LineChart(String title,CategoryDataset data,String axisLabel) {
+        super(title);
+        ChartPanel panel=new ChartPanel(createChart(title,data,axisLabel));
+        panel.setPreferredSize(new Dimension(500,270));panel.setMouseWheelEnabled(true);setContentPane(panel);
+    }
 
 	@Override
 	public void windowClosing(WindowEvent e) {
-		this.hide();
+		this.dispose();
 	}
 
-	private static JFreeChart createChart(CategoryDataset dataset) {
+	private static JFreeChart createChart(String title,CategoryDataset dataset,String axisLabel) {
 		// create the chart...
 		JFreeChart chart = ChartFactory.createLineChart(title, // chart title
-				"Ticks", // domain axis label
+				axisLabel, // domain axis label
 				"Values", // range axis label
 				dataset, // data
 				PlotOrientation.VERTICAL, // orientation
@@ -88,7 +87,7 @@ public class LineChart extends ApplicationFrame {
 	}
 
 	public static JPanel createDemoPanel() {
-		JFreeChart chart = createChart(dataset);
+		JFreeChart chart = createChart(title,dataset,"Ticks");
 		ChartPanel panel = new ChartPanel(chart);
 		// panel.setBackground(Color.BLACK);
 		panel.setMouseWheelEnabled(true);

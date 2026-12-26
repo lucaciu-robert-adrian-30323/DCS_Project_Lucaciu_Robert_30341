@@ -16,12 +16,12 @@ import Enumerations.TransitionCondition;
 import Enumerations.TransitionOperation;
 
 public class OETPN {
-	public static void main (String[]args) throws FileNotFoundException {
+	public static PetriNet createNet() {
 	PetriNet pn = new PetriNet();
+	pn.InputCompletionPlace = "p_00";
 	pn.PetriNetName = "OETPN";
 	pn.NetworkPort = 1080;
 	
-	pn.SetInputFile("D:\\PetriInputData\\OETPNInput.txt");
 	
 	DataFuzzy p_00 = new DataFuzzy();
 	p_00.SetName("p_00");
@@ -131,7 +131,7 @@ public class OETPN {
 			GuardMapping grdt_02 = new GuardMapping();
 			grdt_02.condition = T_02Ct1;
 
-			grdt_02.Activations.add(new Activation(t_02, "p_04", TransitionOperation.Move, "p_05"));
+			grdt_02.Activations.add(new Activation(t_02, "p_04", TransitionOperation.Move, "Cp_o_y"));
 			grdt_02.Activations.add(new Activation(t_02, "p_04", TransitionOperation.Move, "p_06"));
 			
 			t_02.GuardMappingList.add(grdt_02);
@@ -166,14 +166,15 @@ public class OETPN {
 						
 			// -------------------------------------------
 
-			System.out.println("OETPN started \n ------------------------------");
-			pn.Delay = 10;
-			pn.PrintingSpeed=50;
-			pn.ShowLogInWindow=false;
-			// pn.Start();
+			
+        pn.Delay = 10;
+        pn.ShowLog = false; pn.ShowLogInWindow = false;
+        return pn;
+    }
 
-			PetriNetWindow frame = new PetriNetWindow(false);
-			frame.petriNet = pn;
-			frame.setVisible(true);
-	}
+    public static void main(String[] args) throws FileNotFoundException {
+        PetriNet pn = createNet();
+        pn.SetInputFile(DCS_FuzzyLab.Lab23.NetSupport.dataPath("OETPNInput.txt").toString());
+        DCS_FuzzyLab.Lab23.NetSupport.show(pn);
+    }
 }

@@ -137,6 +137,110 @@ public class Exp3_Part1 {
 		return mpn;
 	}
 
+	// ----------------------- SubPetri from page 13 ------------------------
+	private static PetriNet PN3Page13() {
+		PetriNet mpn = new PetriNet();
+		mpn.PetriNetName = "PN3";
+		mpn.NetworkPort = 0;
+
+		DataFloat step = new DataFloat();
+		step.SetName("step");
+		step.SetValue(0.2f);
+		mpn.ConstantPlaceList.add(step);
+
+		DataFloat limit = new DataFloat();
+		limit.SetName("limit");
+		limit.SetValue(4.0f);
+		mpn.ConstantPlaceList.add(limit);
+
+		DataFloat p31 = new DataFloat();
+		p31.SetName("p31");
+		mpn.PlaceList.add(p31);
+
+		DataFloat p32 = new DataFloat();
+		p32.SetName("p32");
+		mpn.PlaceList.add(p32);
+
+		DataFloat p33 = new DataFloat();
+		p33.SetName("p33");
+		mpn.PlaceList.add(p33);
+
+		DataTransfer p34 = new DataTransfer();
+		p34.SetName("p34");
+		p34.Value = new TransferOperation("localhost", "1080", "p6");
+		mpn.PlaceList.add(p34);
+
+		// T31 ------------------------------------------------
+		PetriTransition t31 = new PetriTransition(mpn);
+		t31.TransitionName = "t31";
+		t31.InputPlaceName.add("p31");
+
+		Condition T31Ct1 = new Condition(t31, "p31", TransitionCondition.NotNull);
+		GuardMapping grdT31 = new GuardMapping();
+		grdT31.condition = T31Ct1;
+
+		ArrayList<String> lstInput = new ArrayList<String>();
+		lstInput.add("p31");
+		lstInput.add("step");
+		grdT31.Activations.add(new Activation(t31, lstInput, TransitionOperation.Add, "p32"));
+
+		t31.GuardMappingList.add(grdT31);
+		t31.Delay = 0;
+		mpn.Transitions.add(t31);
+
+		// T32 ------------------------------------------------
+		PetriTransition t32 = new PetriTransition(mpn);
+		t32.TransitionName = "t32";
+		t32.InputPlaceName.add("p32");
+
+		Condition T32Ct1 = new Condition(t32, "p32", TransitionCondition.NotNull);
+		GuardMapping grdT32 = new GuardMapping();
+		grdT32.condition = T32Ct1;
+		grdT32.Activations.add(new Activation(t32, "p32", TransitionOperation.Move, "p33"));
+
+		t32.GuardMappingList.add(grdT32);
+		t32.Delay = 0;
+		mpn.Transitions.add(t32);
+
+		// T33 ------------------------------------------------
+		PetriTransition t33 = new PetriTransition(mpn);
+		t33.TransitionName = "t33";
+		t33.InputPlaceName.add("p33");
+
+		Condition T33Ct1 = new Condition(t33, "p33", TransitionCondition.NotNull);
+		Condition T33Ct2 = new Condition(t33, "p33", TransitionCondition.LessThan, "limit");
+		T33Ct1.SetNextCondition(LogicConnector.AND, T33Ct2);
+
+		GuardMapping grdT33 = new GuardMapping();
+		grdT33.condition = T33Ct1;
+		grdT33.Activations.add(new Activation(t33, "p33", TransitionOperation.SendOverNetwork, "p34"));
+		grdT33.Activations.add(new Activation(t33, "p33", TransitionOperation.Move, "p31"));
+
+		t33.GuardMappingList.add(grdT33);
+		t33.Delay = 0;
+		mpn.Transitions.add(t33);
+
+		// T34 ------------------------------------------------
+		PetriTransition t34 = new PetriTransition(mpn);
+		t34.TransitionName = "t34";
+		t34.InputPlaceName.add("p33");
+
+		Condition T34Ct1 = new Condition(t34, "p33", TransitionCondition.NotNull);
+		Condition T34Ct2 = new Condition(t34, "p33", TransitionCondition.MoreThan, "limit");
+		T34Ct1.SetNextCondition(LogicConnector.AND, T34Ct2);
+
+		GuardMapping grdT34 = new GuardMapping();
+		grdT34.condition = T34Ct1;
+		grdT34.Activations.add(new Activation(t34, "", TransitionOperation.StopPetriNet, ""));
+
+		t34.GuardMappingList.add(grdT34);
+		t34.Delay = 0;
+		mpn.Transitions.add(t34);
+		mpn.Delay = 1000;
+
+		return mpn;
+	}
+
 	public static void main(String[] args) {
 		PetriNet pn = new PetriNet();
 		pn.PetriNetName = "PN1";
@@ -150,6 +254,17 @@ public class Exp3_Part1 {
 		SP.SetValue(pn3);
 		pn.ConstantPlaceList.add(SP);
 
+		DataSubPetriNet SPPage13 = new DataSubPetriNet();
+		SPPage13.SetName("PN3Page13");
+		SubPetri pn3Page13 = new SubPetri(PN3Page13());
+		SPPage13.SetValue(pn3Page13);
+		pn.ConstantPlaceList.add(SPPage13);
+
+		DataFloat constantTwo = new DataFloat();
+		constantTwo.SetName("constantTwo");
+		constantTwo.SetValue(2.0f);
+		pn.ConstantPlaceList.add(constantTwo);
+
 		DataFloat p1 = new DataFloat();
 		p1.SetName("p1");
 		p1.SetValue(2.0f);
@@ -157,7 +272,7 @@ public class Exp3_Part1 {
 
 		DataFloat p2 = new DataFloat();
 		p2.SetName("p2");
-		p2.SetValue(2.0f); //testing
+		p2.SetValue(2.0f); // Use a value below 2 (e.g. 1.5f) for the first subguard.
 		pn.PlaceList.add(p2);
 
 		DataSubPetriNet p3 = new DataSubPetriNet();
@@ -191,8 +306,9 @@ public class Exp3_Part1 {
 		t1.InputPlaceName.add("p1");
 		t1.InputPlaceName.add("p2");
 
+		// Exercise 2: (p1 != null) AND (p2 < 2).
 		Condition T1Ct1 = new Condition(t1, "p1", TransitionCondition.NotNull);
-		Condition T1Ct2 = new Condition(t1, "p2", TransitionCondition.NotNull);
+		Condition T1Ct2 = new Condition(t1, "p2", TransitionCondition.LessThan, "constantTwo");
 		T1Ct1.SetNextCondition(LogicConnector.AND, T1Ct2);
 
 		GuardMapping grdT1 = new GuardMapping();
@@ -214,6 +330,19 @@ public class Exp3_Part1 {
 		grdT11.Activations.add(new Activation(t1, "p1", TransitionOperation.Move, "p4"));
 
 		t1.GuardMappingList.add(grdT11);
+
+		// Third subguard: (p1 != null) AND (p2 >= 2).
+		Condition T1Ct5 = new Condition(t1, "p1", TransitionCondition.NotNull);
+		Condition T1Ct6 = new Condition(t1, "p2", TransitionCondition.MoreThanOrEqual, "constantTwo");
+		T1Ct5.SetNextCondition(LogicConnector.AND, T1Ct6);
+
+		GuardMapping grdT12 = new GuardMapping();
+		grdT12.condition = T1Ct5;
+
+		grdT12.Activations.add(new Activation(t1, "PN3Page13", TransitionOperation.Move, "p3"));
+		grdT12.Activations.add(new Activation(t1, "p2", TransitionOperation.Move, "p3-p31"));
+
+		t1.GuardMappingList.add(grdT12);
 		t1.Delay = 0;
 		pn.Transitions.add(t1);
 

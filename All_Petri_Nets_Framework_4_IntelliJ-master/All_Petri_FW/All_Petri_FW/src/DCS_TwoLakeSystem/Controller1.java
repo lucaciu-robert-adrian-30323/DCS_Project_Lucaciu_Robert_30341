@@ -43,10 +43,13 @@ public class Controller1 {
 		c1Previous.SetValue("No Action");
 		pn.PlaceList.add(c1Previous);
 
-		DataTransfer m12 = new DataTransfer();
-		m12.SetName("m12");
-		m12.Value = new TransferOperation("localhost", "1081", "m12");
-		pn.PlaceList.add(m12);
+		boolean threeLakes = args.length > 0 && args[0].equals("--three-lakes");
+		String outputChannel = threeLakes ? "m13" : "m12";
+
+		DataTransfer output = new DataTransfer();
+		output.SetName(outputChannel);
+		output.Value = new TransferOperation("localhost", threeLakes ? "1082" : "1081", outputChannel);
+		pn.PlaceList.add(output);
 
 		DataString po = new DataString();
 		po.SetName("po");
@@ -156,7 +159,7 @@ public class Controller1 {
 		grdT1.condition = T1Ct1;
 		
 		grdT1.Activations.add(new Activation(t1, "c1", TransitionOperation.Move, "po"));
-		grdT1.Activations.add(new Activation(t1, "c1", TransitionOperation.SendOverNetwork, "m12"));
+		grdT1.Activations.add(new Activation(t1, "c1", TransitionOperation.SendOverNetwork, outputChannel));
 
 		t1.GuardMappingList.add(grdT1);
 		

@@ -22,7 +22,8 @@ import Enumerations.TransitionCondition;
 import Enumerations.TransitionOperation;
 
 public class Plant {
-	public static void main (String[]args) throws FileNotFoundException {
+	public static PetriNet createNet() { return createNet(.5f,.7f); }
+    public static PetriNet createNet(float a, float b) {
 	PetriNet pn = new PetriNet();
 	pn.PetriNetName = "Plant";
 	pn.NetworkPort = 1082;
@@ -32,9 +33,7 @@ public class Plant {
 			   new FV(FZ.NL, FZ.NL), new FV(FZ.NM, FZ.NM), new FV(FZ.ZR, FZ.ZR), new FV(FZ.PM, FZ.PM),new FV(FZ.PL, FZ.PL), 
 			   new FV(FZ.NM, FZ.NM), new FV(FZ.ZR, FZ.ZR), new FV(FZ.PM, FZ.PM), new FV(FZ.PL, FZ.PL),new FV(FZ.PL, FZ.PL),
 			   new FV(FZ.ZR, FZ.ZR), new FV(FZ.PM, FZ.PM), new FV(FZ.PL, FZ.PL), new FV(FZ.PL, FZ.PL),new FV(FZ.PL, FZ.PL));
-	
-	doubleChannelAdder.Print();
-	
+
 	DataFuzzy p_i2 = new DataFuzzy(); //from OETPN
 	p_i2.SetName("u");
 	pn.PlaceList.add(p_i2);
@@ -70,8 +69,8 @@ public class Plant {
 				grdt_21.condition = T_21Ct1;
 				
 				ArrayList<PlaceNameWithWeight> input1 = new ArrayList<>();
-				input1.add(new PlaceNameWithWeight("x", 0.5F)); //a*x
-				input1.add(new PlaceNameWithWeight("u", 0.7F)); //b*u
+				input1.add(new PlaceNameWithWeight("x", a)); //a*x
+				input1.add(new PlaceNameWithWeight("u", b)); //b*u
 				
 				ArrayList<String> output1 = new ArrayList<>();
 				output1.add("x"); 
@@ -107,14 +106,14 @@ public class Plant {
 
 	// -------------------------------------------
 
-			System.out.println("Plant started \n ------------------------------");
-			pn.Delay = 10;
-			pn.PrintingSpeed=50;
-			pn.ShowLogInWindow=false;
-			// pn.Start();
+			
+        pn.Delay = 10;
+        pn.ShowLog = false; pn.ShowLogInWindow = false;
+        return pn;
+    }
 
-			PetriNetWindow frame = new PetriNetWindow(false);
-			frame.petriNet = pn;
-			frame.setVisible(true);
-	}
+    public static void main(String[] args) throws FileNotFoundException {
+        PetriNet pn = createNet(.5f, .7f);
+        DCS_FuzzyLab.Lab23.NetSupport.show(pn);
+    }
 }

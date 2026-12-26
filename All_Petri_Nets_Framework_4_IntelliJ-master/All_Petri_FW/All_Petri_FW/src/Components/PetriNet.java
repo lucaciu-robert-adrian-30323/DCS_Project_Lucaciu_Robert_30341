@@ -31,30 +31,28 @@ public class PetriNet implements PetriObject, Runnable, Cloneable, Serializable 
 	public Metrics Metrics = new Metrics();
 	DefaultCategoryDataset dataset = new DefaultCategoryDataset();
 
-	public void ShowChart(ArrayList<String> filter) {
-		if (filter.size() == 0) {
-			LineChart.dataset = dataset;
-		} else {
-			LineChart.dataset = new DefaultCategoryDataset();
-			for (int i = 0; i < dataset.getRowKeys().size(); i++) {
-				if (filter.contains(dataset.getRowKeys().get(i).toString())) {
-					for (int j = 0; j < dataset.getColumnCount(); j++) {
-						if (dataset.getValue(i, j) != null) {
-							msg = dataset.getValue(i, j).toString() + "-" + dataset.getRowKeys().get(i) + "-" + j;
-							LogThis(msg);
-							LineChart.dataset.addValue(dataset.getValue(i, j), dataset.getRowKeys().get(i).toString(),
-									j);
-						}
-					}
-				}
-			}
-		}
-		LineChart petrichart = new LineChart(this.PetriNetName);
-		petrichart.pack();
-		petrichart.setVisible(true);
-		petrichart.setExtendedState(petrichart.getExtendedState() | petrichart.MAXIMIZED_BOTH);
-
-	}
+    public DefaultCategoryDataset chartSnapshot(ArrayList<String> filter) {
+        DefaultCategoryDataset copy=new DefaultCategoryDataset();
+        synchronized(dataset) {
+            for(int row=0;row<dataset.getRowCount();row++)if(filter.isEmpty()||filter.contains(dataset.getRowKey(row).toString()))
+                for(int col=0;col<dataset.getColumnCount();col++)if(dataset.getValue(row,col)!=null)
+                    copy.addValue(dataset.getValue(row,col),dataset.getRowKey(row),dataset.getColumnKey(col));
+        }
+        return copy;
+    }
+    public void ShowChart(ArrayList<String> filter) {
+        DefaultCategoryDataset view=new DefaultCategoryDataset();
+        LineChart chart=new LineChart(PetriNetName,view,!InputStrings.isEmpty()?"Esantion de intrare (nu tick intern)":"Tick intern");
+        javax.swing.Timer timer=new javax.swing.Timer(150,event->{
+            if(!chart.isDisplayable()){((javax.swing.Timer)event.getSource()).stop();return;}
+            DefaultCategoryDataset current=chartSnapshot(filter);
+            view.setNotify(false);view.clear();
+            for(int row=0;row<current.getRowCount();row++)for(int col=0;col<current.getColumnCount();col++)
+                if(current.getValue(row,col)!=null)view.addValue(current.getValue(row,col),current.getRowKey(row),current.getColumnKey(col));
+            view.setNotify(true);
+        });
+        chart.pack();chart.setVisible(true);chart.setExtendedState(chart.getExtendedState() | chart.MAXIMIZED_BOTH);timer.start();
+    }
 
 	public String PrintMatrics() {
 		util.ComputeMatrics(this);
@@ -137,13 +135,16 @@ public class PetriNet implements PetriObject, Runnable, Cloneable, Serializable 
 	public ArrayList<String> InputStrings = new ArrayList<>();
 
 	public void SetInputFile(String InputFilePath) throws FileNotFoundException {
-		if (InputFilePath != "") {
-			Utilities.Text InputText = new Text(InputFilePath);
-
-			while (InputText.hasLine) {
-				InputStrings.add(InputText.nexline());
-			}
-		}
+		if (InputFilePath == null || InputFilePath.isEmpty()) return;
+        // readAllLines closes the file; Utilities.Text left its reader open on Windows.
+        try {
+            InputStrings.clear();
+            InputStrings.addAll(java.nio.file.Files.readAllLines(java.nio.file.Paths.get(InputFilePath)));
+            InputStrings.add(null); // preserve the native scheduler's end-of-input marker
+        } catch (IOException error) {
+            FileNotFoundException failure = new FileNotFoundException(InputFilePath);
+            failure.initCause(error); throw failure;
+        }
 	}
 
 	public ArrayList<PetriTransition> Transitions;
@@ -159,7 +160,10 @@ public class PetriNet implements PetriObject, Runnable, Cloneable, Serializable 
 	private ArrayList<Thread> AsyncTransitionThreads;
 
 	public String msg;
-	int fileInputIndex = -1;
+	volatile int fileInputIndex = -1;
+    public volatile long tickCount;
+    public String InputCompletionPlace;
+    public int getInputSampleIndex(){return Math.max(0,fileInputIndex);}
 	public int PrintingSpeed = 1;
 	int PrintingSpeedIndex = PrintingSpeed;
 
@@ -194,6 +198,7 @@ public class PetriNet implements PetriObject, Runnable, Cloneable, Serializable 
 			fileInputIndex = 0;
 		}
 		int tickNumber = 1;
+        tickCount=0;
 		while (!StopFlag) {
 			try {
 				Thread.sleep(Delay);
@@ -205,29 +210,32 @@ public class PetriNet implements PetriObject, Runnable, Cloneable, Serializable 
 				continue;
 			}
 
+            tickCount++;
 			if (fileInputIndex > -1 && fileInputIndex < InputStrings.size()) {
 
 				String inputLine = InputStrings.get(fileInputIndex);
 
 				if (inputLine != null) {
-					String[] InputPlacesFromText = inputLine.split(",");
-					for (String InputPlaceFromText : InputPlacesFromText) {
-						String[] InputPlacesFromTextElements = InputPlaceFromText.split(":");
-						String InputPlacesFromTextElementsPlaceName = InputPlacesFromTextElements[0];
-						String InputPlacesFromTextElementsPlaceValue = InputPlacesFromTextElements[1];
-						PetriObject InputPlacesFromTextElementsPlaceObject = util
-								.GetFromListByName(InputPlacesFromTextElementsPlaceName, PlaceList);
-						if (InputPlacesFromTextElementsPlaceObject instanceof DataFuzzy) {
-							if (((DataFuzzy) InputPlacesFromTextElementsPlaceObject).Value == null) {
-								InputPlacesFromTextElementsPlaceObject
-										.SetValue(new Fuzzy(Float.valueOf(InputPlacesFromTextElementsPlaceValue)));
-								fileInputIndex++;
-							}
-						}
-					}
+                    String[] entries = inputLine.split(",");
+                    boolean ready = true;
+                    for (String entry : entries) {
+                        PetriObject p = util.GetFromListByName(entry.split(":", 2)[0], PlaceList);
+                        if (!(p instanceof DataFuzzy)) throw new IllegalArgumentException("Unknown fuzzy input: " + entry);
+                        if (p.GetValue() != null) ready = false;
+                    }
+                    if (ready) {
+                        for (String entry : entries) {
+                            String[] pair = entry.split(":", 2);
+                            util.GetFromListByName(pair[0], PlaceList).SetValue(new Fuzzy(Float.valueOf(pair[1])));
+                        }
+                        fileInputIndex++; // one sample, even when it contains P0 AND P1
+                    }
+
 				} else {
 					// ShowChart();
-					StopFlag = true;
+					PetriObject completion=InputCompletionPlace==null?null:util.GetFromListByName(InputCompletionPlace,PlaceList);
+                    // A source ending its file must not stop an in-flight feedback cycle.
+                    StopFlag=ExecutionList.isEmpty()&&(completion==null||completion.GetValue()!=null);
 					msg = "******************************Input Data Ended******************************************";
 					LogThis(msg);
 					msg = "****************************************************************************************";
@@ -324,47 +332,17 @@ public class PetriNet implements PetriObject, Runnable, Cloneable, Serializable 
 		PetriState = PetriNetState.Stopped;
 	}
 
-	public void SetToDataSet() {
-		for (PetriObject petriObject : PlaceList) {
-			if (fileInputIndex > -1) {
-				if (petriObject instanceof DataFuzzy) {
-					if (((DataFuzzy) petriObject).Value != null)
-						dataset.addValue(((DataFuzzy) petriObject).Value.Value, petriObject.GetName(),
-								String.valueOf(fileInputIndex));
-				}
-
-				if (petriObject instanceof DataInteger) {
-					if (((DataInteger) petriObject).Value != null)
-						dataset.addValue(((DataInteger) petriObject).Value, petriObject.GetName(),
-								String.valueOf(fileInputIndex));
-				}
-
-				if (petriObject instanceof DataFloat) {
-					if (((DataFloat) petriObject).Value != null)
-						dataset.addValue(((DataFloat) petriObject).Value, petriObject.GetName(),
-								String.valueOf(fileInputIndex));
-				}
-			} else {
-				if (petriObject instanceof DataFuzzy) {
-					if (((DataFuzzy) petriObject).Value != null)
-						dataset.addValue(((DataFuzzy) petriObject).Value.Value, petriObject.GetName(),
-								String.valueOf(dataset.getRowCount()));
-				}
-
-				if (petriObject instanceof DataInteger) {
-					if (((DataInteger) petriObject).Value != null)
-						dataset.addValue(((DataInteger) petriObject).Value, petriObject.GetName(),
-								String.valueOf(dataset.getRowCount()));
-				}
-
-				if (petriObject instanceof DataFloat) {
-					if (((DataFloat) petriObject).Value != null)
-						dataset.addValue(((DataFloat) petriObject).Value, petriObject.GetName(),
-								String.valueOf(dataset.getRowCount()));
-				}
-			}
-		}
-	}
+    public void SetToDataSet() {
+        String sample=String.valueOf(fileInputIndex>=0?fileInputIndex:tickCount);
+        synchronized(dataset) {
+            dataset.setNotify(false);
+            for(PetriObject p:PlaceList) {
+                Object value=p.GetValue(); if(value==null)continue;
+                if(p instanceof DataFuzzy)dataset.addValue(((Fuzzy)value).Value,p.GetName(),sample);
+                else if(p instanceof DataFloat||p instanceof DataInteger)dataset.addValue((Number)value,p.GetName(),sample);
+            }
+        }
+    }
 
 	public void PrintPetri() {
 		ArrayList<String> temp1 = new ArrayList<String>();

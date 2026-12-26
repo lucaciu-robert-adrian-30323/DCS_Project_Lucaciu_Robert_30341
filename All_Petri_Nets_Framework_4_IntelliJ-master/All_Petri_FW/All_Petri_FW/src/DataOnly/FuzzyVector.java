@@ -29,6 +29,21 @@ public class FuzzyVector implements Serializable {
 		return result;
 	}
 
+	@Override
+	public boolean equals(Object o) {
+		if (!(o instanceof FuzzyVector))
+			return false;
+		FuzzyVector Temp = ((FuzzyVector) o);
+		if (!Temp.toString().equals(this.toString()))
+			return false;
+		return true;
+	}
+
+	@Override
+	public int hashCode() {
+		return toString().hashCode();
+	}
+
 	public String toString() {
 		if (Values.size() > 1) {
 			ArrayList<String> test = (ArrayList<String>) Values.stream().map(x -> x.Value.toString())

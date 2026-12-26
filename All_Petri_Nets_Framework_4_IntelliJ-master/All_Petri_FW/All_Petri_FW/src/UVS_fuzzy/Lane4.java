@@ -23,12 +23,13 @@ import Enumerations.TransitionOperation;
  * Places:
  *   - P_i4: Input flow place
  *   - P_l4: Lane flow place
- *   - P_TL4: Traffic light signal received from Controller (Red=NL, Green=ZR, Yellow=PL)
+ *   - P_TL4: Traffic light signal from Controller or InputFuzzy (Red=NL, Green=ZR, Yellow=PL)
  *   - P_out4: DataTransfer sending flow to Intersection (port 1080, place P_i4)
+ *   - P_supervisor4: DataTransfer sending flow to Supervisor.f4
  */
 public class Lane4 {
 
-	public static void main(String[] args) {
+	public static PetriNet createNet() {
 		PetriNet pn = new PetriNet();
 		pn.PetriNetName = "Lane 4";
 		pn.NetworkPort = 1087;
@@ -45,16 +46,25 @@ public class Lane4 {
 		p_l4.SetName("P_l4");
 		pn.PlaceList.add(p_l4);
 
-		// P_TL4: initially Red (NL = -1.0F) — same phase as Lane 2
+		// P_TL4 receives the traffic light signal from Controller.
 		DataFuzzy p_tl4 = new DataFuzzy();
 		p_tl4.SetName("P_TL4");
-		p_tl4.SetValue(new Fuzzy(-1.0F)); // Red
+		//p_tl4.SetValue(new Fuzzy(0.0F)); // Green for the lab without a controller
 		pn.PlaceList.add(p_tl4);
 
 		DataTransfer p_out4 = new DataTransfer();
 		p_out4.SetName("P_out4");
 		p_out4.Value = new TransferOperation("localhost", "1080", "P_i4");
 		pn.PlaceList.add(p_out4);
+
+		DataTransfer p_supervisor4 = new DataTransfer();
+		p_supervisor4.SetName("P_supervisor4");
+		p_supervisor4.Value = new TransferOperation("localhost", String.valueOf(Supervisor.PORT), "f4");
+		pn.PlaceList.add(p_supervisor4);
+
+		DataFuzzy ready = new DataFuzzy();
+		ready.SetName("P_ready4");
+		pn.PlaceList.add(ready);
 
 		// Constant Green: ZR <0, 0, 1, 0, 0> = 0.0F
 		DataFuzzy green = new DataFuzzy();
@@ -86,36 +96,67 @@ public class Lane4 {
 		t_in4.Delay = 0;
 		pn.Transitions.add(t_in4);
 
-		// t_out4: release flow from P_l4 to P_out4 ONLY if P_TL4 == Green
+		// t_send4 moves the flow to P_ready4 and reports it to Supervisor.f4.
+		PetriTransition send = new PetriTransition(pn);
+		send.TransitionName = "t_send4";
+		send.InputPlaceName.add("P_l4");
+		GuardMapping report = new GuardMapping();
+		report.condition = new Condition(send, "P_l4", TransitionCondition.NotNull);
+		ArrayList<PlaceNameWithWeight> reportInputs = new ArrayList<>();
+		reportInputs.add(new PlaceNameWithWeight("P_l4", 1.0F));
+		ArrayList<String> reportOutputs = new ArrayList<>();
+		reportOutputs.add("P_ready4");
+		report.Activations.add(new Activation(send, FLRS_Library.flrsMove, reportInputs, TransitionOperation.FLRS, reportOutputs));
+		report.Activations.add(new Activation(send, "P_l4", TransitionOperation.SendOverNetwork, "P_supervisor4"));
+		send.GuardMappingList.add(report);
+		send.Delay = 0;
+		pn.Transitions.add(send);
+
+		// Read the light without consuming/restoring an obsolete signal.
 		PetriTransition t_out4 = new PetriTransition(pn);
 		t_out4.TransitionName = "t_out4";
-		t_out4.InputPlaceName.add("P_l4");
-		t_out4.InputPlaceName.add("P_TL4");
-
-		Condition cout4_a = new Condition(t_out4, "P_l4",  TransitionCondition.NotNull);
-		Condition cout4_b = new Condition(t_out4, "P_TL4", TransitionCondition.Equal, "Green");
-		cout4_a.SetNextCondition(LogicConnector.AND, cout4_b);
-
-		GuardMapping grd_out4 = new GuardMapping();
-		grd_out4.condition = cout4_a;
-
-		ArrayList<PlaceNameWithWeight> out4_inputs = new ArrayList<>();
-		out4_inputs.add(new PlaceNameWithWeight("P_l4", 1.0F));
-		ArrayList<String> out4_outputs = new ArrayList<>();
-		out4_outputs.add("P_out4");
-
-		grd_out4.Activations.add(new Activation(t_out4, FLRS_Library.flrsMove, out4_inputs, TransitionOperation.FLRS, out4_outputs));
-		grd_out4.Activations.add(new Activation(t_out4, "P_TL4", TransitionOperation.Copy, "P_TL4"));
-
-		t_out4.GuardMappingList.add(grd_out4);
-		t_out4.Delay = 1;
+		t_out4.InputPlaceName.add("P_ready4");
+		Condition flow = new Condition(t_out4, "P_ready4", TransitionCondition.NotNull);
+		Condition light = new Condition(t_out4, "P_TL4", TransitionCondition.Equal, "Green");
+		flow.SetNextCondition(LogicConnector.AND, light);
+		GuardMapping release = new GuardMapping();
+		release.condition = flow;
+		release.Activations.add(new Activation(t_out4, "P_ready4", TransitionOperation.SendOverNetwork, "P_out4"));
+		t_out4.GuardMappingList.add(release);
+		t_out4.Delay = 0;
 		pn.Transitions.add(t_out4);
 
 		// ----------------------------------------------------------------
 		// START
 		// ----------------------------------------------------------------
-		System.out.println("Lane 4 started");
-		pn.Delay = 2000;
+		// Exit lane 4: receives the corresponding split flow from Intersection.
+		DataFuzzy exitInput = new DataFuzzy();
+		exitInput.SetName("P_o4");
+		pn.PlaceList.add(exitInput);
+		DataFuzzy exitEnd = new DataFuzzy();
+		exitEnd.SetName("P_End4");
+		pn.PlaceList.add(exitEnd);
+		PetriTransition exitTransition = new PetriTransition(pn);
+		exitTransition.TransitionName = "t_exit4";
+		exitTransition.InputPlaceName.add("P_o4");
+		GuardMapping exitGuard = new GuardMapping();
+		exitGuard.condition = new Condition(exitTransition, "P_o4", TransitionCondition.NotNull);
+		ArrayList<PlaceNameWithWeight> exitInputs = new ArrayList<>();
+		exitInputs.add(new PlaceNameWithWeight("P_o4", 1.0F));
+		ArrayList<String> exitOutputs = new ArrayList<>();
+		exitOutputs.add("P_End4");
+		exitGuard.Activations.add(new Activation(exitTransition, FLRS_Library.flrsMove,
+				exitInputs, TransitionOperation.FLRS, exitOutputs));
+		exitTransition.GuardMappingList.add(exitGuard);
+		exitTransition.Delay = 0;
+		pn.Transitions.add(exitTransition);
+
+		pn.Delay = 1000;
+		return pn;
+	}
+
+	public static void main(String[] args) {
+		PetriNet pn = createNet();
 		PetriNetWindow frame = new PetriNetWindow(false);
 		frame.petriNet = pn;
 		frame.setVisible(true);

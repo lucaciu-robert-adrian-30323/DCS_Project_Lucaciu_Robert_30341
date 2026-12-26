@@ -218,7 +218,7 @@ public class RoomPlant {
 		t_15.TransitionName = "t_15";
 		t_15.InputPlaceName.add("p3");
 		
-		Condition T_15Ct1 = new Condition(t_14, "p3", TransitionCondition.NotNull);
+		Condition T_15Ct1 = new Condition(t_15, "p3", TransitionCondition.NotNull);
 
 		GuardMapping grdt_15 = new GuardMapping();
 		grdt_15.condition = T_15Ct1;

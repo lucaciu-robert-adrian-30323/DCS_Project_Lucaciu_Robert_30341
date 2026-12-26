@@ -27,7 +27,7 @@ import Enumerations.TransitionOperation;
 *			    b2 = 0.4f;
 */
 public class HeaterTankPlant {
-	public static void main(String[] args) throws FileNotFoundException {
+	public static PetriNet createNet() {
 		PetriNet pn = new PetriNet();
 		pn.PetriNetName = "Heater Tank Plant";
 		pn.NetworkPort = 1081;
@@ -113,7 +113,7 @@ public class HeaterTankPlant {
 
 		t_22.GuardMappingList.add(grdt_22);
 
-		t_22.Delay = 1;
+		t_22.Delay = 0;
 		pn.Transitions.add(t_22);
 		
 		// t_23 ------------------------------------------------
@@ -128,7 +128,7 @@ public class HeaterTankPlant {
 
 		
 		ArrayList<PlaceNameWithWeight> input2 = new ArrayList<>();
-		input2.add(new PlaceNameWithWeight("p0", 0.1F)); 
+		input2.add(new PlaceNameWithWeight("p0", 1F)); 
 		
 		ArrayList<String> output2 = new ArrayList<>();
 		output2.add("x2old"); 
@@ -148,7 +148,12 @@ public class HeaterTankPlant {
 		pn.ShowLogInWindow=true;
 		// pn.Start();
 
-		PetriNetWindow frame = new PetriNetWindow(false);
+        return pn;
+    }
+
+    public static void main(String[] args) throws FileNotFoundException {
+        PetriNet pn = createNet();
+        PetriNetWindow frame = new PetriNetWindow(false);
 		frame.petriNet = pn;
 		frame.setVisible(true);
 	}

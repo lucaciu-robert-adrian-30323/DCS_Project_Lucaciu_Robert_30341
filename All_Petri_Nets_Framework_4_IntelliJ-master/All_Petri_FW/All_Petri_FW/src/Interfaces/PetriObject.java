@@ -23,6 +23,8 @@ public interface PetriObject {
 	public void SetName(String name);
 	
 	public String toString();
+
+	public boolean equals(Object o);
 	
 	public boolean IsPrintable();
 	

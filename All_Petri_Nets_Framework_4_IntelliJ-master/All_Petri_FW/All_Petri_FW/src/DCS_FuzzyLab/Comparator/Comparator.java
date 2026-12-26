@@ -20,7 +20,8 @@ import Enumerations.TransitionCondition;
 import Enumerations.TransitionOperation;
 
 public class Comparator {
-	public static void main (String[]args) throws FileNotFoundException {
+	public static PetriNet createNet() { return createNet(false); }
+    public static PetriNet createNet(boolean literal) {
 	PetriNet pn = new PetriNet();
 	pn.PetriNetName = "Comparator";
 	pn.NetworkPort = 1081;
@@ -31,13 +32,9 @@ public class Comparator {
 								   new FV(FZ.PL), new FV(FZ.PL), new FV(FZ.PM), new FV(FZ.ZR), new FV(FZ.NM),
 								   new FV(FZ.PL), new FV(FZ.PL), new FV(FZ.PL), new FV(FZ.PM),	new FV(FZ.ZR));
 	
-	FLRS separator = new FLRS(new FV(FZ.NL,FZ.FF), new FV(FZ.NL,FZ.FF), new FV(FZ.FF,FZ.FF), new FV(FZ.FF,FZ.PL),new FV(FZ.FF,FZ.PL));
+	FLRS separator = new FLRS(new FV(FZ.FF,FZ.NL), new FV(FZ.FF,FZ.NL), new FV(FZ.FF,FZ.FF), new FV(FZ.PL,FZ.FF),new FV(FZ.PL,FZ.FF));
 
-	differentiator.Print();
-	separator.Print();
-	
-	pn.SetInputFile("D:\\PetriInputData\\comparator.txt");
-	
+
 	DataFuzzy p0 = new DataFuzzy();
 	p0.SetName("P0");
 //	p0.SetValue(new Fuzzy(0.0F));
@@ -100,6 +97,9 @@ public class Comparator {
 			
 
 			grdT0.Activations.add(new Activation(t0, differentiator, input0, TransitionOperation.FLRS, Output0));
+            // Clear terminal outputs even when T1 produces FF/FF at equality.
+            grdT0.Activations.add(new Activation(t0, "", TransitionOperation.MakeNull, "P5"));
+            grdT0.Activations.add(new Activation(t0, "", TransitionOperation.MakeNull, "P6"));
 			
 			t0.GuardMappingList.add(grdT0);
 
@@ -139,23 +139,23 @@ public class Comparator {
 			tOut.InputPlaceName.add("P3");
 			tOut.InputPlaceName.add("P4");
 
-			Condition TOutCt1 = new Condition(tOut, "P3", TransitionCondition.NotNull);
+			Condition TOutCt1 = branchCondition(pn, "P4", true);
 
 			GuardMapping grdtOut1 = new GuardMapping();
 			grdtOut1.condition = TOutCt1;
 			
-			grdtOut1.Activations.add(new Activation(tOut, "NLToken", TransitionOperation.Move, "P6"));
-			grdtOut1.Activations.add(new Activation(tOut, "", TransitionOperation.MakeNull, "P5")); //to consume the token from the previous tick
+			grdtOut1.Activations.add(new Activation(tOut, "PLToken", TransitionOperation.Move, "P5"));
+			grdtOut1.Activations.add(new Activation(tOut, literal ? "NLToken" : "", literal ? TransitionOperation.Move : TransitionOperation.MakeNull, "P6")); //to consume the token from the previous tick
 			tOut.GuardMappingList.add(grdtOut1);
 			
 			
-			Condition TOutCt2 = new Condition(tOut, "P4", TransitionCondition.NotNull);
+			Condition TOutCt2 = branchCondition(pn, "P3", false);
 
 			GuardMapping grdtOut2 = new GuardMapping();
 			grdtOut2.condition = TOutCt2;
 			
-			grdtOut2.Activations.add(new Activation(tOut, "PLToken", TransitionOperation.Move, "P5"));
-			grdtOut2.Activations.add(new Activation(tOut, "", TransitionOperation.MakeNull, "P6")); //to consume the token from the previous tick
+			grdtOut2.Activations.add(new Activation(tOut, "", TransitionOperation.MakeNull, "P5"));
+			grdtOut2.Activations.add(new Activation(tOut, literal ? "" : "NLToken", literal ? TransitionOperation.MakeNull : TransitionOperation.Move, "P6")); //to consume the token from the previous tick
 			tOut.GuardMappingList.add(grdtOut2);
 			
 			
@@ -167,15 +167,28 @@ public class Comparator {
 			// PetriTransition t3 = new PetriTransition(pn);
 			// pn.Transitions.add(t3);
 
-			System.out.println("Comparator started \n ------------------------------");
-			pn.Delay = 10;
-			pn.PrintingSpeed=10;
+			
+        pn.Delay = 10;
+        pn.ShowLog = false; pn.ShowLogInWindow = false;
+        return pn;
+    }
 
-			pn.ShowLogInWindow=true; 
-			// pn.Start();
+    private static Condition branchCondition(final PetriNet net, final String place, final boolean negative) {
+        return new Condition() {
+            @Override public boolean CheckCondition() {
+                Interfaces.PetriObject p=DCS_FuzzyLab.Lab23.NetSupport.place(net,place);
+                if(p.GetValue()==null)return false;
+                float v=((Fuzzy)p.GetValue()).Value;
+                return negative ? v < -.1f : v > .1f;
+            }
+        };
+    }
 
-			PetriNetWindow frame = new PetriNetWindow(false);
-			frame.petriNet = pn;
-			frame.setVisible(true);
-	}
+    public static void main(String[] args) throws java.io.IOException {
+        java.nio.file.Path path = DCS_FuzzyLab.Lab23.NetSupport.dataPath("comparator.txt");
+        if (args.length > 0) path = java.nio.file.Paths.get(args[0]);
+        if (!java.nio.file.Files.exists(path)) ComparatorInput.generate(path, 200);
+        PetriNet pn = createNet(); pn.NetworkPort = 0; pn.SetInputFile(path.toString());
+        DCS_FuzzyLab.Lab23.NetSupport.show(pn);
+    }
 }

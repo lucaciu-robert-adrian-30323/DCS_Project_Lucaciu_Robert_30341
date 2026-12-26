@@ -49,7 +49,16 @@ public class PetriNetWindow extends JFrame {
 	public PetriNet petriNet = null;
 	Thread networkThread;
 	boolean AutoStart = false;
-	JPanel pnlGraphics = new JPanel();
+	private java.awt.image.BufferedImage classicImage;
+    private javax.swing.Timer classicRefresh;
+    private JButton startButton;
+    private final java.util.ArrayDeque<String> pendingLogs=new java.util.ArrayDeque<>();
+    private final ArrayList<GraphArc> drawnArcs=new ArrayList<>();
+    JPanel pnlGraphics = new JPanel() {
+        @Override protected void paintComponent(Graphics g) {
+            super.paintComponent(g);if(classicImage!=null)g.drawImage(classicImage,0,0,null);
+        }
+    };
 	JScrollPane scrollPane = new JScrollPane();
 	DefaultListModel<String> model = new DefaultListModel<String>();
 	JList<String> lstMsg = new JList<String>(model);
@@ -74,6 +83,7 @@ public class PetriNetWindow extends JFrame {
 		MyCellRenderer cellRenderer = new MyCellRenderer(800);
 
 		JButton btnStart = new JButton("Start");
+        startButton=btnStart;
 		btnStart.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 
@@ -86,14 +96,15 @@ public class PetriNetWindow extends JFrame {
 					for (PetriObject p : petriNet.PlaceList) {
 						cbGraphFilter.addItem(p.GetName());
 					}
-					cbGraphFilter.setSelectedIndex(1);
+					cbGraphFilter.setSelectedIndex(0);
 				}
 
 				for (PetriObject p : petriNet.PlaceList) {
 					SelectionPanel.add(new Checkbox(p.GetName(), false));
 				}
 
-				if (!petriNet.PauseFlag) {
+				if(networkThread!=null&&networkThread.isAlive()&&!petriNet.PauseFlag)return;
+                if (!petriNet.PauseFlag) {
 					networkThread = new Thread(petriNet);
 					networkThread.start();
 
@@ -101,7 +112,7 @@ public class PetriNetWindow extends JFrame {
 					petriNet.setDataLoadFinishedListener(new PetriNet.DataLoadFinishedListener() {
 						@Override
 						public void onDataLoadFinishedListener(String data_type) {
-							if (data_type == "DrawGraphOnly")
+							if ("DrawGraphOnly".equals(data_type))
 							{
 								drawOETPN(pnlGraphics, cbGraphFilter);
 								return;
@@ -239,8 +250,19 @@ public class PetriNetWindow extends JFrame {
 
 			@Override
 			public void windowOpened(java.awt.event.WindowEvent e) {
-				txtName.setText(petriNet.PetriNetName + " [Network Port:" + petriNet.NetworkPort + "]");
-				if (autoStart == true) {
+
+                setTitle(petriNet.PetriNetName);
+                cbGraphFilter.addItem("ALL");cbGraphFilter.addItem("Follow The Transition");
+                for(PetriTransition t:petriNet.Transitions)cbGraphFilter.addItem(t.TransitionName);
+                for(PetriObject p:petriNet.PlaceList)cbGraphFilter.addItem(p.GetName());
+                cbGraphFilter.setSelectedIndex(0);
+                classicRefresh=new javax.swing.Timer(150,event->{
+                    drawOETPN(pnlGraphics,cbGraphFilter);
+                    synchronized(pendingLogs){while(!pendingLogs.isEmpty())model.add(0,pendingLogs.removeFirst());}
+                    while(model.size()>500)model.remove(model.size()-1);
+                });classicRefresh.start();
+                drawOETPN(pnlGraphics,cbGraphFilter);
+                if (autoStart == true) {
 
 					if (cbGraphFilter.getItemCount() == 0) {
 						cbGraphFilter.addItem("ALL");
@@ -251,7 +273,7 @@ public class PetriNetWindow extends JFrame {
 						for (PetriObject p : petriNet.PlaceList) {
 							cbGraphFilter.addItem(p.GetName());
 						}
-						cbGraphFilter.setSelectedIndex(1);
+						cbGraphFilter.setSelectedIndex(0);
 					}
 					if (!petriNet.PauseFlag) {
 						networkThread = new Thread();
@@ -299,7 +321,17 @@ public class PetriNetWindow extends JFrame {
 		}
 	}
 
+    public JPanel diagramComponent(){return pnlGraphics;}
+    public void startSimulation(){startButton.doClick();}
+    public boolean hasDrawnArc(String from,String to){
+        for(GraphArc arc:drawnArcs)if(arc.Start.GetName().equals(from)&&arc.End.GetName().equals(to))return true;
+        return false;
+    }
+    @Override public void dispose(){if(classicRefresh!=null)classicRefresh.stop();super.dispose();}
+
 	public void drawOETPN(JPanel pnlGraphics, JComboBox<String> filter) {
+        if(!javax.swing.SwingUtilities.isEventDispatchThread())return;
+        if(petriNet==null||filter.getSelectedItem()==null||pnlGraphics.getWidth()<1||pnlGraphics.getHeight()<1)return;
 
 		if (petriNet.PrintingSpeed == 1) {
 
@@ -313,7 +345,8 @@ public class PetriNetWindow extends JFrame {
 		}
 		Functions fns = new Functions();
 
-		Graphics g = pnlGraphics.getGraphics();
+		java.awt.image.BufferedImage image=new java.awt.image.BufferedImage(pnlGraphics.getWidth(),pnlGraphics.getHeight(),java.awt.image.BufferedImage.TYPE_INT_RGB);
+        Graphics g = image.createGraphics();
 		g.setFont(new Font("Consolas", Font.BOLD, 13));
 		g.setColor(Color.white);
 		g.fillRect(0, 0, pnlGraphics.getWidth(), pnlGraphics.getHeight());
@@ -392,6 +425,8 @@ public class PetriNetWindow extends JFrame {
 			}
 		}
 
+
+        drawnArcs.clear();for(OETPNShape shape:arcs)drawnArcs.add((GraphArc)shape);
 		for (OETPNShape a : arcs) {
 			String item = filter.getSelectedItem().toString();
 			GraphArc ar = (GraphArc) a;
@@ -409,7 +444,7 @@ public class PetriNetWindow extends JFrame {
 				break;
 			}
 			default: {
-				if (ar.Start.GetName() != item && ar.End.GetName() != item) {
+				if (!ar.Start.GetName().equals(item) && !ar.End.GetName().equals(item)) {
 					continue;
 				}
 				break;
@@ -426,11 +461,12 @@ public class PetriNetWindow extends JFrame {
 		for (OETPNShape p : places) {
 			p.Draw(g);
 		}
+        g.dispose();classicImage=image;pnlGraphics.repaint();
 	}
 
 	public OETPNShape GetByName(ArrayList<OETPNShape> lst, String name) {
 		for (OETPNShape s : lst) {
-			if (s.GetName() == name) {
+			if (s.GetName().equals(name)) {
 				return s;
 			}
 		}
@@ -479,18 +515,10 @@ public class PetriNetWindow extends JFrame {
 		return false;
 	}
 
-	public void addString(DefaultListModel<String> model, JScrollPane scrollPane, String msg, JList<String> lstMsg) {
-
-		java.awt.EventQueue.invokeLater(new Runnable() {
-			@Override
-			public void run() {
-				model.add(0, msg);
-				scrollPane.updateUI();
-				lstMsg.updateUI();
-			}
-		});
-
-	}
+    public void addString(DefaultListModel<String> model,JScrollPane scrollPane,String msg,JList<String> lstMsg) {
+        if("DrawGraphOnly".equals(msg))return;
+        synchronized(pendingLogs){if(pendingLogs.size()>=200)pendingLogs.removeFirst();pendingLogs.addLast(msg);}
+    }
 
 	class MyCellRenderer extends DefaultListCellRenderer {
 
